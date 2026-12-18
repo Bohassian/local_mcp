@@ -72,6 +72,38 @@ The server can listen on the machine's LAN address as well as on localhost. In `
 
 Then run `docker compose up -d`, and point clients at `http://gpubox:3939/docs` with the same token. Traffic is plain HTTP, so the token crosses the LAN unencrypted. That's fine on a home network. Use Tailscale or a TLS proxy if you need more. Ollama stays on localhost either way.
 
+### Running on a home server
+
+The stack can run unattended on an always-on machine, such as a mini PC with no GPU. Set it up as in [Run](#run) and [Serving the home network](#serving-the-home-network), then:
+
+- **Start Docker at boot.** `mcp` and `ollama` have `restart: unless-stopped`, so Docker brings them back after a reboot. Check with `systemctl is-enabled docker`. Add your user to the `docker` group to run compose without sudo. That group is root-equivalent ([Docker docs](https://docs.docker.com/engine/security/#docker-daemon-attack-surface)), so add only yourself.
+- **Use a wired connection with a DHCP reservation.** The LAN binding fails if `MCP_LAN_IP` doesn't exist yet when Docker starts. Docker's service waits for `network-online.target`, which waits for the interfaces your network config lists. WiFi is slower to come up and changes the MAC the reservation is tied to. List only interfaces that are plugged in, or boot waits for the others to time out.
+- **Expect a few errors after a boot.** Docker restarts containers itself, without Compose's `depends_on`, so `mcp` can start before Ollama answers. It exits, and Docker restarts it until Ollama is up.
+- **Consider keeping the model loaded.** Ollama unloads a model after 5 idle minutes. On a CPU, loading it again takes seconds, which the next search waits for. `OLLAMA_KEEP_ALIVE=-1` in `.env` keeps it in memory, at the cost of a few GB of RAM.
+- **Logs rotate** at 10 MB, 3 files per container (`x-logging` in `docker-compose.yml`).
+
+After setup, reboot once. Then check `docker compose ps` and a `curl` with the token from another machine.
+
+#### Ingesting on another machine
+
+A full ingest takes minutes on a GPU, and likely many hours on a CPU. You can ingest on a machine with a GPU and copy `docs.db` to the server. Both machines must run the same embedding model: compare the ID that `docker compose exec ollama ollama list` shows on each.
+
+`docs.db` uses SQLite's WAL mode. Recent changes can sit in a separate `docs.db-wal` file until the last connection closes ([SQLite docs](https://www.sqlite.org/wal.html)). A `docs.db` copied without them, or next to an old one, can be [corrupt](https://www.sqlite.org/howtocorrupt.html). So copy it only while nothing has it open:
+
+```bash
+# Ingest machine. Don't run mcp here: it would hold docs.db open.
+npm run ingest -- --all
+ls data/docs.db*                 # only docs.db: closing it folded the WAL back in
+
+# Server
+docker compose stop mcp
+ls data/docs.db*                 # only docs.db; if a -wal is left, don't copy over it
+rsync -a --progress ingestbox:local_mcp/data/docs.db data/
+docker compose start mcp
+```
+
+The server's CPU and the ingest machine's GPU can give slightly different vectors for the same text. After the first copy, run `npm run embed-drift` and `npm run eval` on the server (this needs Node there). A median drift around 0.999 and eval numbers like the ingest machine's mean it's fine.
+
 ## Docs endpoint
 
 ### Sources

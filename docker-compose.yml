@@ -2,11 +2,22 @@
 #   docker compose up -d --build
 name: local-mcp
 
+# Docker's default log driver (json-file) has no size limit unless max-size
+# is set, so on an always-on machine the logs would grow forever. This keeps
+# at most 3 files of 10 MB per container.
+# https://docs.docker.com/engine/logging/drivers/json-file/
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   mcp:
     build: .
     container_name: local-mcp
     restart: unless-stopped
+    logging: *logging
     # The host user, so files the server creates in ./data (sqlite -wal/-shm)
     # stay writable by the host-side ingest scripts.
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
@@ -37,6 +48,7 @@ services:
     image: ollama/ollama:0.40.10
     container_name: local-mcp-ollama
     restart: unless-stopped
+    logging: *logging
     # Localhost only: Ollama has no auth, and Docker's published ports bypass
     # ufw. The host-side scripts use this port.
     ports:
@@ -49,6 +61,11 @@ services:
       # Flash attention enables the q8_0 KV cache (about half the memory).
       OLLAMA_FLASH_ATTENTION: "1"
       OLLAMA_KV_CACHE_TYPE: "q8_0"
+      # How long the model stays in memory after its last use. Loading it
+      # takes seconds on a CPU, and the first search after it unloads waits
+      # for that. -1 keeps it loaded for good. Default 5m, as Ollama's.
+      # https://docs.ollama.com/faq ("How do I keep a model loaded in memory")
+      OLLAMA_KEEP_ALIVE: "${OLLAMA_KEEP_ALIVE:-5m}"
     # Healthy once the server answers. ollama-pull waits for this; a plain
     # depends_on only waits for the container to start, so the pull could
     # hit "connection refused" and fail the whole stack.
