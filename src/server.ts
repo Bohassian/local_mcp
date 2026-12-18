@@ -105,12 +105,19 @@ server.listen(config.port, '0.0.0.0', () => {
   for (const e of endpoints) console.log(`listening on http://0.0.0.0:${config.port}${e.path}`);
 });
 
-// On Ctrl+C or `docker stop`: stop accepting requests, then close endpoints.
+// On Ctrl+C or `docker stop`: stop accepting requests, end open client
+// connections, then close the endpoints (which closes docs.db).
+// server.close() alone waits for open requests to finish, and an MCP client
+// keeps one open for its whole session. Docker would then kill us after 10 s,
+// before docs.db is closed, and SQLite would leave its -wal file behind.
+// https://nodejs.org/api/http.html#servercloseallconnections
 function shutdown() {
   server.close(() => {
     for (const e of endpoints) e.close();
     process.exit(0);
   });
+  // After close(), as Node's docs advise, so no new connection slips in between.
+  server.closeAllConnections();
 }
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
