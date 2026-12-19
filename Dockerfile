@@ -2,9 +2,10 @@
 # Pinned by version and digest (multi-arch index), so a rebuild can't pull a
 # different Node or Debian packages. Dependabot proposes updates; keep the Node
 # version in step with ci.yml. Both FROM lines must match.
+# Node 24.23.0 released 2026-11-30; this digest published 2026-12-01.
 # No compilers or apt packages: better-sqlite3 (13+) and sqlite-vec ship their
 # native binaries inside their npm packages, and Node brings its own CA store.
-FROM node:24.22.2-trixie-slim@sha256:0820eaa85e07d0490446dd01d14707e17e6108a36988cf374899cd057eb3812d AS base
+FROM node:24.23.0-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS base
 WORKDIR /app
 # The image's bundled npm, so the build doesn't download a package manager.
 # `npm ci` installs exactly package-lock.json; .npmrc turns off dependency
@@ -20,7 +21,7 @@ COPY tsconfig.json ./
 COPY src ./src
 RUN npm run build
 
-FROM node:24.22.2-trixie-slim@sha256:0820eaa85e07d0490446dd01d14707e17e6108a36988cf374899cd057eb3812d
+FROM node:24.23.0-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
