@@ -26,7 +26,7 @@ jobs:
         with:
           # The project's Node version. Keep in step with the host's Node and
           # the README; its bundled npm must be 11.10+ (min-release-age).
-          node-version: 24.22.2
+          node-version: 24.23.0
 
       # Fails if package-lock.json doesn't match package.json. .npmrc keeps
       # install scripts off here too.
